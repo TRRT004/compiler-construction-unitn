@@ -1,0 +1,28 @@
+// Demonstrates diagnostics on top-level declarations: global variables, record
+// definitions, duplicate fields/records, nested records, and constructor calls.
+
+record Vec2 {
+    x: int
+    y: int
+    x: bool
+}
+
+record Wrapper {
+    inner: Vec2
+}
+
+record Vec2 {
+    z: int
+}
+
+limit: int = true
+limit: int = 10
+global_arr: int[] = {1, 2, 3}
+global_rec: Vec2
+
+build(n: int): Vec2 {
+    v: Vec2 = Vec2(n)
+    bad: Vec2 = Vec2(n, true)
+    label: int = n.x
+    return v
+}

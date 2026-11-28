@@ -1,0 +1,21 @@
+// Demonstrates diagnostics for array declarations, array literals, array concatenation,
+// non-array indexing, and multi-return / multi-assignment mismatches.
+
+pair(a: int): int, bool {
+    return a, true
+}
+
+arrays_and_tuples(flag: bool, n: int) {
+    bad_dims: int[][4]
+    bool_dim: int[flag]
+    sized_init: int[3] = {1, 2}
+
+    mixed: int[] = {1, flag, 3}
+    nested: int[][] = {1, 2}
+    joined: int[] = {1, 2} + {true, false}
+    elem: int = n[0]
+
+    x: int, y: bool, z: int = pair(n)
+    a: int, b: bool = 1, true, 3
+    2 = n
+}

@@ -1,0 +1,24 @@
+// Demonstrates parser recovery in function parameter lists, broken parenthesized
+// conditions, malformed calls, and unary / relational / equality type errors.
+
+helper(x: int, y: int): int {
+    return x + y
+}
+
+broken_sig(a: int, : bool, c: int): bool {
+    if (* 3) {
+        return false
+    }
+
+    bad_call: int = helper(1 2)
+    flag: bool = !a
+    neg: int = -flag
+    cmp: bool = a == flag
+    ord: bool = flag < true
+    return ord
+}
+
+follow_up(x: int): int {
+    len: int = length(x)
+    return len + false
+}

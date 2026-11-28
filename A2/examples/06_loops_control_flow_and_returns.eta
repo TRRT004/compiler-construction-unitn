@@ -1,0 +1,25 @@
+// Demonstrates diagnostics across loops (`for` and `do-while`), nested block
+// scopes, unreachable statements after `return`, and multi-return mismatches.
+
+loop_and_scope(n: int): int, bool {
+    do {
+        inner: int = n + 1
+    } while n
+
+    for i: int = 0; i; i = i + 1 {
+        n = n + i
+    }
+
+    for j: int = 0; j < 5; k: int = j + 1 {
+        n = n + 1
+    }
+
+    {
+        scoped: int = 42
+    }
+    leaked: int = scoped
+
+    return true, 1
+    after_ret: int = 99
+    return n
+}

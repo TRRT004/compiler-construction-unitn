@@ -14,6 +14,7 @@ use std::io::BufWriter;
 use std::path::Path;
 use tracing::{Level, info, span};
 
+use crate::diagnostic::{Diagnostic, Severity};
 use crate::emitter;
 use crate::lexer;
 use crate::opt::optimizer;
@@ -84,37 +85,50 @@ pub fn compile(
     //     }
     // }
     let source_map = SourceMap::new(input.clone());
-    // todo!("Use parse_errors to print errors with source locations");
-    let (mut ast, _parse_errors) = {
+    let src_display = src.to_string_lossy();
+    let (mut ast, parse_errors) = {
         let _parse_span = span!(Level::INFO, "Parsing").entered();
         let mut parser = parser::Parser::new(lexer);
         parser.parse()
     };
     if stage == Stage::Parse {
+        let error_count =
+            report_diagnostics(&parse_errors, &source_map, Some(src_display.as_ref()));
+        if error_count > 0 {
+            anyhow::bail!("Parsing failed with {error_count} error(s)");
+        }
         println!("{:?}", ast);
         return Ok(());
     }
 
     // Resolve variables and check for duplicates
-    {
+    let resolution_errors = {
         crate::log_separator!("Resolving");
 
         let _resolve_span = span!(Level::INFO, "Resolving").entered();
         let mut resolver = Resolver::new();
-        // todo!("Use resolution_errors to print errors with source locations");
-        // Also need to move the variable so that it's usable after the block, so we can print the errors with source locations
-        let resolution_errors = resolver.resolve(&mut ast);
-    }
+        resolver.resolve(&mut ast)
+    };
     crate::log_separator!("Typechecking");
 
     // Typecheck
     let _tcheck_span = span!(Level::INFO, "Typecheck").entered();
 
     let mut typechecker = Typechecker::new();
-    // todo!("Use typecheck_result to print errors with source locations");
-    let _typecheck_result = typechecker.typecheck(&ast);
+    let typecheck_result = typechecker.typecheck(&ast);
 
     drop(_tcheck_span);
+
+    let mut diagnostics = parse_errors;
+    diagnostics.extend(resolution_errors);
+    if let Err(type_errors) = typecheck_result {
+        diagnostics.extend(type_errors);
+    }
+
+    let error_count = report_diagnostics(&diagnostics, &source_map, Some(src_display.as_ref()));
+    if error_count > 0 {
+        anyhow::bail!("Compilation failed with {error_count} error(s)");
+    }
 
     if stage == Stage::Validate {
         return Ok(());
@@ -183,6 +197,22 @@ pub fn compile(
     Ok(())
 }
 
+/// Prints all diagnostics to stderr using rustc-style formatting and returns the number of errors.
+fn report_diagnostics(
+    diagnostics: &[Diagnostic],
+    source_map: &SourceMap,
+    file_name: Option<&str>,
+) -> usize {
+    let mut error_count = 0;
+    for diag in diagnostics {
+        if diag.severity == Severity::Error {
+            error_count += 1;
+        }
+        eprintln!("{}", diag.render_to_terminal(source_map, file_name));
+    }
+    error_count
+}
+
 /// Prints per-function WTAC instruction counts for `--count`.
 fn print_counts(label: &str, prog: &crate::wtac::wtac_ast::Program) {
     let counts = crate::wtac::wtac_ast::function_counts(prog);
@@ -192,4 +222,78 @@ fn print_counts(label: &str, prog: &crate::wtac::wtac_ast::Program) {
         println!("  {name:<24} {n:>6}");
     }
     println!("  {:<24} {total:>6}", "TOTAL");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::PathBuf;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    struct TempEtaFile {
+        eta_path: PathBuf,
+        wat_path: PathBuf,
+    }
+
+    impl TempEtaFile {
+        fn new(src: &str) -> Self {
+            static COUNTER: AtomicUsize = AtomicUsize::new(0);
+            let id = COUNTER.fetch_add(1, Ordering::Relaxed);
+            let pid = std::process::id();
+            let eta_path = std::env::temp_dir().join(format!("rwetac_compile_test_{pid}_{id}.eta"));
+            let wat_path = eta_path.with_extension("wat");
+            fs::write(&eta_path, src).expect("write temp .eta file");
+            Self { eta_path, wat_path }
+        }
+    }
+
+    impl Drop for TempEtaFile {
+        fn drop(&mut self) {
+            let _ = fs::remove_file(&self.eta_path);
+            let _ = fs::remove_file(&self.wat_path);
+        }
+    }
+
+    #[test]
+    fn compile_stops_before_ir_and_codegen_on_errors() {
+        // Contains errors from parsing, name resolution, and typechecking.
+        let file = TempEtaFile::new(
+            "f(): int {\n    broken: int = 1 + * 2\n    x: int = missing_var\n    return true\n}\n",
+        );
+
+        let res = compile(Stage::Codegen, false, None, false, None, &file.eta_path);
+        assert!(res.is_err(), "expected compilation to fail");
+        assert!(
+            !file.wat_path.exists(),
+            "output .wat file must not be generated on error"
+        );
+    }
+
+    #[test]
+    fn compile_parse_stage_fails_on_parse_errors() {
+        let file = TempEtaFile::new("f(): int {\n    x: int = 1 + * 2\n    return 0\n}\n");
+        let res = compile(Stage::Parse, false, None, false, None, &file.eta_path);
+        assert!(res.is_err(), "expected --parse to fail on syntax error");
+    }
+
+    #[test]
+    fn compile_validate_stage_fails_on_semantic_errors_and_succeeds_on_valid_program() {
+        let bad = TempEtaFile::new("f(): int {\n    return true\n}\n");
+        let res = compile(Stage::Validate, false, None, false, None, &bad.eta_path);
+        assert!(res.is_err(), "expected --validate to fail on type error");
+
+        let good = TempEtaFile::new("f(): int {\n    return 42\n}\n");
+        let res = compile(Stage::Validate, false, None, false, None, &good.eta_path);
+        assert!(res.is_ok(), "expected --validate to succeed: {res:?}");
+    }
+
+    #[test]
+    fn report_diagnostics_counts_only_errors() {
+        let sm = SourceMap::new("x: int = 1".to_string());
+        let diags = vec![
+            Diagnostic::warning(0..1, "a warning"),
+            Diagnostic::error(3..6, "an error"),
+        ];
+        assert_eq!(report_diagnostics(&diags, &sm, None), 1);
+    }
 }

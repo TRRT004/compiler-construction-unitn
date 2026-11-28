@@ -7,10 +7,10 @@
 - [x] Do point 2 and 3 of `A2.md`
 
 # Jacopo
-- [] Generate 4 broken programs.
-- [] Write the report
-- [] Edit `compile.rs` to print all errors found.
-- [] Edit `compile.rs` to stop compilation if any errors are present.
+- [x] Generate 4 broken programs.
+- [x] Write the report
+- [x] Edit `compile.rs` to print all errors found.
+- [x] Edit `compile.rs` to stop compilation if any errors are present.
 
 # Nicola
 - [x] Generate 3 broken programs.
