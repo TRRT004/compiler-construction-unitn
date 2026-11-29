@@ -1,0 +1,32 @@
+// Demonstrates control-flow return diagnostics: void procedures returning values,
+// non-boolean `while` guards, unreachable code after fully-returning `if/else`,
+// and missing return paths across `if/else` branches.
+
+reset(ticks: int) {
+    while ticks {
+        ticks = ticks - 1
+    }
+    return 0
+}
+
+exhaustive_branch(x: int): int {
+    if (x > 0) {
+        return x
+    } else {
+        return -x
+    }
+
+    x = true
+    return 0
+}
+
+missing_else_return(x: int): int {
+    if (x == 0) {
+        return
+    }
+    if (x > 0) {
+        return 1
+    } else {
+        x = x + 1
+    }
+}

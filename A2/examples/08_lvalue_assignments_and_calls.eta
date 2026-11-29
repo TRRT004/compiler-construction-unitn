@@ -1,0 +1,27 @@
+// Demonstrates typechecker diagnostics for LValue assignments (record fields,
+// array elements, variables, and multi-assignments), calling non-functions,
+// wrong argument counts in function calls, and tuple-to-scalar initialization.
+
+record Counter {
+    value: int
+    active: bool
+}
+
+pair(x: int): int, int {
+    return x, x + 1
+}
+
+update(c: Counter, items: int[], flag: bool): int {
+    step: int = 1
+
+    c.value = flag
+    items[0] = flag
+    step = flag
+    c.active, step = 1, flag
+
+    bad_call: int = step(10)
+    wrong_arity: int, extra: int = pair(step, 2)
+    single: int = pair(step)
+
+    return c.value + bad_call + wrong_arity + extra + single
+}

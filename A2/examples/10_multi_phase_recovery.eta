@@ -1,0 +1,31 @@
+// Demonstrates all three phases (Parser, Resolver, Typechecker) in one program
+// and shows that parser recovery (ExpressionKind::Error -> Type::Error) does not
+// cause cascading type errors in enclosing expressions, subscripts, or calls.
+
+helper(x: int, y: int, z: int): int {
+    return x + y + z
+}
+
+recover_and_check(arr: int[], a: int, b: int, flag: bool): int {
+    unclosed: int = arr[0
+    bad_decl: int 42
+    bad_target: int = (a + 1)(2)
+    no_cascade_bool: bool = (1 + * 2) * 3
+    no_cascade_idx: int = arr[1 + ]
+    no_cascade_call: int = helper(1 + , a, b)
+
+    dup: int = a
+    dup: bool = flag
+    missing_var: int = undeclared_input + 1
+
+    ghost: MissingType
+    ghost_field: int = ghost.id
+
+    not_rec: helper
+    not_rec_field: int = not_rec.id
+
+    bad_logic: bool = a & b
+    res: int = helper(flag, a, flag)
+
+    return unclosed + bad_target + no_cascade_idx + no_cascade_call + res
+}
