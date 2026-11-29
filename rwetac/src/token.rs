@@ -132,7 +132,7 @@ pub enum Token {
     #[token("false")]
     False,
     // Easier for Semicolon Insertion
-    #[regex(r"\n+")]
+    #[regex(r"(\r?\n)+")]
     Newline,
     #[end]
     Eof,
@@ -177,5 +177,13 @@ mod tests {
     fn test_string_with_unicode_escape() {
         let tok = lex_one(r#""\u0041""#); // 'A'
         assert_eq!(tok, Token::StringLiteral("A".into()));
+    }
+
+    #[test]
+    fn test_newline_lf_and_crlf_start_at_same_offset() {
+        let lf: Vec<_> = Token::lexer("a\nb").spanned().collect();
+        let crlf: Vec<_> = Token::lexer("a\r\nb").spanned().collect();
+        assert_eq!(lf[1], (Ok(Token::Newline), 1..2));
+        assert_eq!(crlf[1], (Ok(Token::Newline), 1..3));
     }
 }
