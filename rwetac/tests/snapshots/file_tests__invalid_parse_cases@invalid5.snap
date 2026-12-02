@@ -8,10 +8,3 @@ error: unexpected token in expression
 2 |     x: int = 1 ** 2  // ← '**' not valid in Eta
   |                 ^ expected expression, found Asterisk
   |
-
-error: unexpected token
-  --> <input>:2:19
-  |
-2 |     x: int = 1 ** 2  // ← '**' not valid in Eta
-  |                   ^ expected Semicolon, found Int(2)
-  |

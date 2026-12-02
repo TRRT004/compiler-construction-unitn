@@ -90,9 +90,10 @@ impl<'input> Iterator for Lexer<'input> {
                     // Important because we only add semicolon if line was not completly empty!
                     if token == Token::Newline {
                         if is_semicolon_candidate(&self.last_tok) {
-                            // Insert a semicolon
+                            // Insert a semicolon with a 1-byte span at the end of the line,
+                            // so CRLF (\r\n) and consecutive newlines render a single `^`.
                             self.last_tok = Token::Newline;
-                            return Some(Ok((Token::Semicolon, span)));
+                            return Some(Ok((Token::Semicolon, span.start..(span.start + 1))));
                         } else {
                             // If it is not a semicolon candidate then we skip over it
                             continue;
@@ -112,6 +113,20 @@ impl<'input> Iterator for Lexer<'input> {
                     }
                 }
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn asi_semicolon_span_is_single_byte_for_lf_crlf_and_blank_lines() {
+        for src in ["a\nb", "a\r\nb", "a\r\n\r\nb"] {
+            let tokens: Vec<_> = tokenize(src).into_iter().map(|r| r.unwrap()).collect();
+            assert_eq!(tokens[0], (Token::Var("a".into()), 0..1));
+            assert_eq!(tokens[1], (Token::Semicolon, 1..2));
         }
     }
 }

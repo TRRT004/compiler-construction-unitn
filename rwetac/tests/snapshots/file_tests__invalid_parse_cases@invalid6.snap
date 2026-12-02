@@ -8,10 +8,3 @@ error: unexpected token in expression
 3 |     return 0
   |     ^^^^^^ expected expression, found Return
   |
-
-error: unexpected token
-  --> <input>:3:12
-  |
-3 |     return 0
-  |            ^ expected Semicolon, found Int(0)
-  |
