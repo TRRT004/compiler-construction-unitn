@@ -127,11 +127,10 @@ impl Diagnostic {
     pub fn render(&self, sm: &SourceMap, file_name: Option<&str>, color: bool) -> String {
         let mut out = String::new();
 
-        let red_bold = if color { "\x1b[1;31m" } else { "" };
-        let yellow_bold = if color { "\x1b[1;33m" } else { "" };
-        let blue_bold = if color { "\x1b[1;34m" } else { "" };
-        let cyan_bold = if color { "\x1b[1;36m" } else { "" };
-        let bold = if color { "\x1b[1m" } else { "" };
+        let red_bold = if color { "\x1b[1;91m" } else { "" };
+        let yellow_bold = if color { "\x1b[1;93m" } else { "" };
+        let cyan_bold = if color { "\x1b[1;96m" } else { "" };
+        let white_bold = if color { "\x1b[1;97m" } else { "" };
         let reset = if color { "\x1b[0m" } else { "" };
 
         let sev_color = match self.severity {
@@ -147,11 +146,12 @@ impl Diagnostic {
         // Header: e.g. "error: mismatched types in variable initialization"
         // or with code: "error[E0308]: mismatched types in variable initialization"
         out.push_str(&format!(
-            "{}{}{}: {}{}{}\n",
+            "{}{}{}{}{}: {}{}\n",
             sev_color,
             self.severity.name(),
             code_suffix,
-            bold,
+            reset,
+            white_bold,
             self.message,
             reset
         ));
@@ -205,7 +205,7 @@ impl Diagnostic {
         // Arrow line: " --> file:line:col"
         out.push_str(&format!(
             " {}{}-->{} {}:{}:{}\n",
-            blue_bold,
+            cyan_bold,
             gutter_space,
             reset,
             file_disp,
@@ -221,20 +221,20 @@ impl Diagnostic {
         }
 
         // Empty gutter line before snippets
-        out.push_str(&format!(" {}{}|{}\n", blue_bold, gutter_space, reset));
+        out.push_str(&format!(" {}{}|{}\n", cyan_bold, gutter_space, reset));
 
         let mut prev_line: Option<usize> = None;
         for (&line_num, labels_on_line) in &lines_map {
             if let Some(prev) = prev_line
                 && line_num > prev + 1 {
-                    out.push_str(&format!(" {}...\n", blue_bold));
+                    out.push_str(&format!(" {}...{}\n", cyan_bold, reset));
             }
             prev_line = Some(line_num);
 
             let line_text = sm.get_line_text(line_num);
             out.push_str(&format!(
                 "{}{:width$} |{} {}\n",
-                blue_bold,
+                cyan_bold,
                 line_num,
                 reset,
                 line_text,
@@ -247,10 +247,10 @@ impl Diagnostic {
             sorted_labels.sort_by_key(|l| l.start_col);
 
             let mut caret_line = String::new();
-            caret_line.push_str(&format!(" {}{}|{} ", blue_bold, gutter_space, reset));
+            caret_line.push_str(&format!(" {}{}|{} ", cyan_bold, gutter_space, reset));
 
             let mut current_col = 1;
-            let mut label_messages: Vec<String> = Vec::new();
+            let mut label_messages: Vec<(&str, &str)> = Vec::new();
 
             for loc in sorted_labels {
                 if loc.start_col > current_col {
@@ -265,7 +265,7 @@ impl Diagnostic {
                 };
 
                 let caret_char = if loc.is_primary { '^' } else { '-' };
-                let caret_color = if loc.is_primary { red_bold } else { cyan_bold };
+                let caret_color = if loc.is_primary { sev_color } else { cyan_bold };
 
                 caret_line.push_str(&format!(
                     "{}{}{}",
@@ -276,13 +276,18 @@ impl Diagnostic {
                 current_col += span_len;
 
                 if !loc.label.message.is_empty() {
-                    label_messages.push(loc.label.message.clone());
+                    label_messages.push((caret_color, loc.label.message.as_str()));
                 }
             }
 
             if !label_messages.is_empty() {
                 caret_line.push(' ');
-                caret_line.push_str(&label_messages.join(", "));
+                for (i, (msg_color, msg)) in label_messages.iter().enumerate() {
+                    if i > 0 {
+                        caret_line.push_str(", ");
+                    }
+                    caret_line.push_str(&format!("{}{}{}", msg_color, msg, reset));
+                }
             }
 
             out.push_str(&caret_line);
@@ -290,16 +295,16 @@ impl Diagnostic {
         }
 
         // Empty gutter line after snippets
-        out.push_str(&format!(" {}{}|{}\n", blue_bold, gutter_space, reset));
+        out.push_str(&format!(" {}{}|{}\n", cyan_bold, gutter_space, reset));
 
         // Suggestions / help notes if present
         for suggestion in &self.suggestions {
             out.push_str(&format!(
-                " {}{}={} {}{}:{} {}\n",
-                blue_bold,
+                " {}{}={} {}{}{}: {}\n",
+                cyan_bold,
                 gutter_space,
                 reset,
-                bold,
+                white_bold,
                 "help",
                 reset,
                 suggestion
@@ -383,5 +388,50 @@ mod tests {
 
         assert!(rendered.contains("= help: if this is intentional, prefix it with an underscore: `_x`"));
         assert!(rendered.contains("= help: or remove the binding altogether"));
+    }
+
+    #[test]
+    fn test_diagnostic_rendering_color_error_with_ellipsis() {
+        // Line 1: 0..15, Line 2: 16..27, Line 3: 28..52
+        let src = "x: int = 5\ny: int = 6\nz: bool = x + 1";
+        let sm = SourceMap::new(src.to_string());
+
+        // `x: int` on line 1 (0..6), `x + 1` on line 3 (32..37)
+        let diag = Diagnostic::error_with_label(
+            32..37,
+            "mismatched types",
+            "expected `bool`, found `int`",
+        )
+        .with_secondary(0..6, "`x` declared here")
+        .with_suggestion("compare to zero");
+
+        let rendered = diag.render(&sm, Some("test.eta"), true);
+
+        // Header: bright bold red severity, reset, bright bold white message, reset
+        assert!(rendered.starts_with("\x1b[1;91merror\x1b[0m\x1b[1;97m: mismatched types\x1b[0m\n"));
+        // Gutter arrow, pipes, line numbers, and ellipsis use bright bold cyan + reset
+        assert!(rendered.contains(" \x1b[1;96m -->\x1b[0m test.eta:3:11\n"));
+        assert!(rendered.contains(" \x1b[1;96m |\x1b[0m\n"));
+        assert!(rendered.contains(" \x1b[1;96m...\x1b[0m\n"));
+        assert!(rendered.contains("\x1b[1;96m1 |\x1b[0m x: int = 5\n"));
+        assert!(rendered.contains("\x1b[1;96m3 |\x1b[0m z: bool = x + 1\n"));
+        // Secondary carets and message use bright bold cyan
+        assert!(rendered.contains("\x1b[1;96m------\x1b[0m \x1b[1;96m`x` declared here\x1b[0m\n"));
+        // Primary carets and message use bright bold red
+        assert!(rendered.contains("\x1b[1;91m^^^^^\x1b[0m \x1b[1;91mexpected `bool`, found `int`\x1b[0m\n"));
+        // Help footer: bright bold cyan `=`, bright bold white `help`, reset before `:`
+        assert!(rendered.contains(" \x1b[1;96m =\x1b[0m \x1b[1;97mhelp\x1b[0m: compare to zero\n"));
+    }
+
+    #[test]
+    fn test_diagnostic_rendering_color_warning() {
+        let src = "unused: int = 1";
+        let sm = SourceMap::new(src.to_string());
+
+        let diag = Diagnostic::warning(0..6, "unused variable `unused`");
+        let rendered = diag.render(&sm, Some("test.eta"), true);
+
+        assert!(rendered.starts_with("\x1b[1;93mwarning\x1b[0m\x1b[1;97m: unused variable `unused`\x1b[0m\n"));
+        assert!(rendered.contains("\x1b[1;93m^^^^^^\x1b[0m \x1b[1;93munused variable `unused`\x1b[0m\n"));
     }
 }
