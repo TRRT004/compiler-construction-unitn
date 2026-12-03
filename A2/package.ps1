@@ -26,7 +26,17 @@ try {
 
     $StageOriginalRepoDir = Join-Path $StageDir "original_repo"
     New-Item -ItemType Directory -Path $StageOriginalRepoDir -Force | Out-Null
-    Copy-Item -Path (Join-Path $ScriptDir "original_repo\Cargo.toml") -Destination (Join-Path $StageOriginalRepoDir "Cargo.toml") -Force
+    $OriginalRepoCargoToml = @"
+[workspace]
+members = [
+    "rwetac"
+]
+resolver = "3"
+
+[workspace.package]
+license = "MIT"
+"@
+    [System.IO.File]::WriteAllText((Join-Path $StageOriginalRepoDir "Cargo.toml"), $OriginalRepoCargoToml, [System.Text.UTF8Encoding]::new($false))
     Copy-Item -Path (Join-Path $ScriptDir "original_repo\Cargo.lock") -Destination (Join-Path $StageOriginalRepoDir "Cargo.lock") -Force
     Copy-Item -Path (Join-Path $ScriptDir "original_repo\architecture.md") -Destination (Join-Path $StageOriginalRepoDir "architecture.md") -Force
     Copy-Item -Path (Join-Path $ScriptDir "original_repo\rwetac") -Destination (Join-Path $StageOriginalRepoDir "rwetac") -Recurse -Force
@@ -47,19 +57,23 @@ rwetac = { path = "rwetac" }
 members = [
     "rwetac"
 ]
+exclude = ["original_repo"]
 resolver = "3"
 
 [workspace.package]
 license = "MIT"
 "@
 
-    Set-Content -Path (Join-Path $StageDir "Cargo.toml") -Value $CargoToml -Encoding utf8
+    [System.IO.File]::WriteAllText((Join-Path $StageDir "Cargo.toml"), $CargoToml, [System.Text.UTF8Encoding]::new($false))
 
-    # 3. Copy A2/src/main.rs to top-level src/main.rs and A2/README.md to README.md
+    # 3. Copy A2/src/main.rs to top-level src/main.rs, A2/README.md to README.md, and A2/assignment_2.pdf
     $StageSrcDir = Join-Path $StageDir "src"
     New-Item -ItemType Directory -Path $StageSrcDir -Force | Out-Null
     Copy-Item -Path (Join-Path $ScriptDir "src\main.rs") -Destination (Join-Path $StageSrcDir "main.rs") -Force
     Copy-Item -Path (Join-Path $ScriptDir "README.md") -Destination (Join-Path $StageDir "README.md") -Force
+    if (Test-Path (Join-Path $ScriptDir "assignment_2.pdf")) {
+        Copy-Item -Path (Join-Path $ScriptDir "assignment_2.pdf") -Destination (Join-Path $StageDir "assignment_2.pdf") -Force
+    }
 
     # Copy *.eta examples, resolving any Windows git text symlinks (raw relative paths) or filesystem symlinks
     $StageExamplesDir = Join-Path $StageDir "examples"

@@ -14,7 +14,16 @@ trap 'rm -rf "$STAGE_DIR"' EXIT
 
 cp -a "$REPO_ROOT/rwetac" "$STAGE_DIR/rwetac"
 mkdir -p "$STAGE_DIR/original_repo"
-cp -a "$SCRIPT_DIR/original_repo/Cargo.toml" "$STAGE_DIR/original_repo/Cargo.toml"
+cat > "$STAGE_DIR/original_repo/Cargo.toml" << 'EOF'
+[workspace]
+members = [
+    "rwetac"
+]
+resolver = "3"
+
+[workspace.package]
+license = "MIT"
+EOF
 cp -a "$SCRIPT_DIR/original_repo/Cargo.lock" "$STAGE_DIR/original_repo/Cargo.lock"
 cp -a "$SCRIPT_DIR/original_repo/architecture.md" "$STAGE_DIR/original_repo/architecture.md"
 cp -a "$SCRIPT_DIR/original_repo/rwetac" "$STAGE_DIR/original_repo/rwetac"
@@ -36,6 +45,7 @@ rwetac = { path = "rwetac" }
 members = [
     "rwetac"
 ]
+exclude = ["original_repo"]
 resolver = "3"
 
 [workspace.package]
@@ -45,6 +55,11 @@ EOF
 mkdir -p "$STAGE_DIR/src" "$STAGE_DIR/examples"
 cp -a "$SCRIPT_DIR/src/main.rs" "$STAGE_DIR/src/main.rs"
 cp -a "$SCRIPT_DIR/README.md" "$STAGE_DIR/README.md"
+EXTRA_FILES=()
+if [ -f "$SCRIPT_DIR/assignment_2.pdf" ]; then
+    cp -a "$SCRIPT_DIR/assignment_2.pdf" "$STAGE_DIR/assignment_2.pdf"
+    EXTRA_FILES+=(assignment_2.pdf)
+fi
 
 for f in "$SCRIPT_DIR/examples"/*.eta; do
     [ -e "$f" ] || continue
@@ -54,7 +69,7 @@ done
 rm -f "$OUT_ZIP"
 (
     cd "$STAGE_DIR"
-    zip -r -q "$OUT_ZIP" README.md rwetac original_repo src examples Cargo.toml Cargo.lock architecture.md
+    zip -r -q "$OUT_ZIP" README.md rwetac original_repo src examples Cargo.toml Cargo.lock architecture.md "${EXTRA_FILES[@]}"
 )
 
 echo "Created zip archive at: $OUT_ZIP"
