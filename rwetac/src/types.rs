@@ -42,6 +42,25 @@ pub enum Type {
     Error,
 }
 
+impl Type {
+    /// Returns `true` if this type is or contains [`Type::Error`].
+    pub fn contains_error(&self) -> bool {
+        match self {
+            Type::Error => true,
+            Type::Array { elem_type } => elem_type.contains_error(),
+            Type::Tuple { elems } => elems.iter().any(Self::contains_error),
+            Type::FunType {
+                param_types,
+                ret_type,
+            } => {
+                param_types.iter().any(Self::contains_error)
+                    || ret_type.iter().any(Self::contains_error)
+            }
+            Type::Int | Type::Bool | Type::Unknown | Type::Record(_) => false,
+        }
+    }
+}
+
 impl fmt::Display for Type {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         // write!(f, "{:?}", self)

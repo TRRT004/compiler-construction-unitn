@@ -157,7 +157,7 @@ impl Typechecker {
                     .add_global_var(name.clone(), var_type.clone(), Some(span.clone()));
                 if let Some(e) = init {
                     let t = self.typecheck_expression(e);
-                    if t != Type::Error && !Self::eq_mod_unknown(&t, var_type) {
+                    if !t.contains_error() && !Self::eq_mod_unknown(&t, var_type) {
                         let mut diag = Diagnostic::error_with_label(
                             e.span.clone(),
                             format!("mismatched types in global `{name}` initialization"),
@@ -256,7 +256,18 @@ impl Typechecker {
                     ));
                     continue;
                 }
-                Type::Tuple { .. } | Type::Unknown | Type::Error => continue,
+                t if t.contains_error() => {
+                    members.push((
+                        name.clone(),
+                        MemberEntry {
+                            member_t: Type::Error,
+                            offset,
+                            decl_span: Some(span.clone()),
+                        },
+                    ));
+                    continue;
+                }
+                Type::Tuple { .. } | Type::Unknown => continue,
                 _ => (),
             }
 
@@ -303,7 +314,7 @@ impl Typechecker {
             let old_span = old_entry.decl_span.clone();
             let old_attr = old_entry.attr.clone();
 
-            if old_t != fun.f_type {
+            if old_t != fun.f_type && !old_t.contains_error() && !fun.f_type.contains_error() {
                 let mut diag = Diagnostic::error_with_label(
                     fun.span.clone(),
                     format!("incompatible declaration for function `{}`", fun.name),
@@ -368,7 +379,7 @@ impl Typechecker {
         let block_t = self.typecheck_block(&fun.body, &tuple_ret_t);
         self.curr_fun_span = None;
 
-        if !ret_t.is_empty() && block_t != StatementType::Void {
+        if !ret_t.is_empty() && !tuple_ret_t.contains_error() && block_t != StatementType::Void {
             self.diagnostics.push(
                 Diagnostic::error_with_label(
                     fun.span.clone(),
@@ -414,10 +425,12 @@ impl Typechecker {
     /// This is needed for empty array literals (`{}`) whose element type
     /// is unknown until the context provides it.
     fn eq_mod_unknown(t1: &Type, t2: &Type) -> bool {
+        if t1.contains_error() || t2.contains_error() {
+            return true;
+        }
         match (t1, t2) {
             (Type::Unknown, _) => true,
             (_, Type::Unknown) => true,
-            (Type::Error, _) | (_, Type::Error) => true,
             // pretty hacky I would say. Just used for length function. Does not cover all cases. Also used for Binary add on arrays
             (Type::Array { elem_type: et1 }, Type::Array { elem_type: et2 }) => {
                 Self::eq_mod_unknown(et1, et2)
@@ -434,8 +447,10 @@ impl Typechecker {
     /// the element type. Used after [`eq_mod_unknown`](Self::eq_mod_unknown)
     /// confirms the types are compatible.
     fn unify(t1: &Type, t2: &Type) -> Type {
+        if t1.contains_error() || t2.contains_error() {
+            return Type::Error;
+        }
         match (t1, t2) {
-            (Type::Error, _) | (_, Type::Error) => Type::Error,
             (Type::Unknown, _) => t2.clone(),
             (_, Type::Unknown) => t1.clone(),
             // pretty hacky I would say. Just used for length function. Does not cover all cases. Also used for Binary add on arrays
@@ -506,7 +521,7 @@ impl Typechecker {
                 else_br,
             } => {
                 let e_t = self.typecheck_expression(guard);
-                if e_t != Type::Bool && e_t != Type::Error {
+                if e_t != Type::Bool && !e_t.contains_error() {
                     let mut diag = Diagnostic::error_with_label(
                         guard.span.clone(),
                         "condition of `if` statement must be `bool`",
@@ -535,7 +550,7 @@ impl Typechecker {
             }
             StatementKind::While { guard, body } => {
                 let e_t = self.typecheck_expression(guard);
-                if e_t != Type::Bool && e_t != Type::Error {
+                if e_t != Type::Bool && !e_t.contains_error() {
                     let mut diag = Diagnostic::error_with_label(
                         guard.span.clone(),
                         "condition of while loop must be `bool`",
@@ -556,7 +571,7 @@ impl Typechecker {
             }
             StatementKind::Procedure { name, args } => {
                 match self.check_fun_args(name, args, &stmt.span) {
-                    Type::Error => StatementType::Unit,
+                    t if t.contains_error() => StatementType::Unit,
                     Type::Tuple { elems } if elems.is_empty() => StatementType::Unit,
                     ret_ty => {
                         let mut diag = Diagnostic::error_with_label(
@@ -595,8 +610,8 @@ impl Typechecker {
             panic!("Internal Error: Provied Return Type was not a Tuple");
         };
 
-        // If any returned expression is of type error, stay silent and return
-        if unfold_es_ty.iter().any(|t| *t == Type::Error) {
+        // If any returned expression or the declared return type contains an error, stay silent
+        if unfold_es_ty.iter().any(Type::contains_error) || ret_t.contains_error() {
             return StatementType::Void;
         }
 
@@ -655,7 +670,7 @@ impl Typechecker {
     fn typecheck_scalar_decl(&mut self, vd: &VarDeclaration) -> StatementType {
         if let Some(e) = &vd.init {
             let e_ty = self.typecheck_expression(e);
-            if e_ty == Type::Error {
+            if e_ty.contains_error() || vd.var_type.contains_error() {
                 return StatementType::Unit;
             }
             let e_ty_unfold = if let Type::Tuple { elems } = &e_ty {
@@ -682,7 +697,7 @@ impl Typechecker {
                 e_ty.clone()
             };
 
-            if e_ty_unfold != Type::Error && !Self::eq_mod_unknown(&e_ty_unfold, &vd.var_type) {
+            if !e_ty_unfold.contains_error() && !Self::eq_mod_unknown(&e_ty_unfold, &vd.var_type) {
                 let mut diag = Diagnostic::error_with_label(
                     e.span.clone(),
                     "mismatched types in variable initialization",
@@ -737,7 +752,9 @@ impl Typechecker {
 
         let rhs_t_unfolded = Self::unfold_tuple_types(rhs_t);
 
-        if rhs_t_unfolded.iter().any(|t| *t == Type::Error) {
+        if lhs_t.iter().any(Type::contains_error)
+            || rhs_t_unfolded.iter().any(Type::contains_error)
+        {
             return StatementType::Unit;
         }
 
@@ -830,7 +847,7 @@ impl Typechecker {
         // Only Int indices allowed!
         for e in vd.dims.iter().flatten() {
             let e_t = self.typecheck_expression(e);
-            if e_t != Type::Int && e_t != Type::Error {
+            if e_t != Type::Int && !e_t.contains_error() {
                 let mut diag = Diagnostic::error_with_label(
                     e.span.clone(),
                     format!("array dimensions for `{clean}` must have type `int`"),
@@ -858,7 +875,7 @@ impl Typechecker {
             Some(e) => {
                 let e_t = self.typecheck_expression(e);
                 match e_t {
-                    Type::Error => {}
+                    t if t.contains_error() || vd.var_type.contains_error() => {}
                     t if Self::eq_mod_unknown(&t, &vd.var_type) => {}
                     // Happens when array is returned by function call
                     Type::Tuple { elems }
@@ -894,6 +911,34 @@ impl Typechecker {
                 kind: ExpressionKind::Var(n),
                 ..
             }) if n == "_" => Type::Unknown,
+            LVal::E(Expression {
+                kind: ExpressionKind::Var(name),
+                span,
+            }) => {
+                let Some(entry) = self.symtab.get_opt(name) else {
+                    return Type::Error;
+                };
+                let kind = match &entry.attr {
+                    Attr::Local | Attr::Global => return entry.t.clone(),
+                    Attr::Fun { .. } => match &entry.t {
+                        Type::FunType { ret_type, .. } if ret_type.is_empty() => "procedure",
+                        _ => "function",
+                    },
+                    Attr::Record(_) => "record",
+                };
+                let clean = display_name(name);
+                let decl_span = entry.decl_span.clone();
+                let mut diag = Diagnostic::error_with_label(
+                    span.clone(),
+                    format!("cannot assign to {kind} `{clean}`"),
+                    format!("`{clean}` is a {kind}, not a variable"),
+                );
+                if let Some(d_span) = decl_span {
+                    diag = diag.with_secondary(d_span, format!("{kind} `{clean}` defined here"));
+                }
+                self.diagnostics.push(diag);
+                Type::Error
+            }
             LVal::E(e) => self.typecheck_expression(e),
             LVal::V(vd) => {
                 // add to symbol table
@@ -914,7 +959,48 @@ impl Typechecker {
         match &expr.kind {
             ExpressionKind::Error => Type::Error,
             ExpressionKind::Var(name) => match self.symtab.get_opt(name) {
-                Some(e) => e.t.clone(),
+                Some(entry) => {
+                    let clean = display_name(name);
+                    let (kind, help) = match &entry.attr {
+                        Attr::Local | Attr::Global => return entry.t.clone(),
+                        Attr::Fun { .. } => match &entry.t {
+                            Type::FunType {
+                                param_types,
+                                ret_type,
+                            } if ret_type.is_empty() => {
+                                let args = if param_types.is_empty() { "" } else { "..." };
+                                (
+                                    "procedure",
+                                    format!("call it as a statement with `{clean}({args})`"),
+                                )
+                            }
+                            Type::FunType { param_types, .. } if param_types.is_empty() => {
+                                ("function", format!("call it with `{clean}()`"))
+                            }
+                            _ => ("function", format!("call it with `{clean}(...)`")),
+                        },
+                        Attr::Record(rec) => {
+                            let args = if rec.members.is_empty() { "" } else { "..." };
+                            (
+                                "record",
+                                format!("construct a value with `{clean}({args})`"),
+                            )
+                        }
+                    };
+                    let decl_span = entry.decl_span.clone();
+                    let mut diag = Diagnostic::error_with_label(
+                        expr.span.clone(),
+                        format!("expected a value, found {kind} `{clean}`"),
+                        format!("`{clean}` is a {kind}, not a variable"),
+                    )
+                    .with_suggestion(help);
+                    if let Some(d_span) = decl_span {
+                        diag =
+                            diag.with_secondary(d_span, format!("{kind} `{clean}` defined here"));
+                    }
+                    self.diagnostics.push(diag);
+                    Type::Error
+                }
                 None => Type::Error,
             },
             ExpressionKind::Int(_) => Type::Int,
@@ -928,7 +1014,7 @@ impl Typechecker {
                 }
 
                 let Some((first_idx, first_t)) =
-                    es_t.iter().enumerate().find(|(_, t)| **t != Type::Error)
+                    es_t.iter().enumerate().find(|(_, t)| !t.contains_error())
                 else {
                     return Type::Error;
                 };
@@ -937,7 +1023,7 @@ impl Typechecker {
                 let mut had_error = false;
 
                 for (i, t) in es_t.iter().enumerate() {
-                    if *t == Type::Error {
+                    if t.contains_error() {
                         continue;
                     }
                     if !Self::eq_mod_unknown(&elem_t, t) {
@@ -968,7 +1054,7 @@ impl Typechecker {
             ExpressionKind::Unary(op, e) => {
                 let e_ty = self.typecheck_expression(e);
 
-                if e_ty == Type::Error {
+                if e_ty.contains_error() {
                     return Type::Error;
                 }
 
@@ -998,7 +1084,7 @@ impl Typechecker {
                 let arr_t = self.typecheck_expression(e1);
                 let idx_t = self.typecheck_expression(e2);
 
-                if idx_t != Type::Int && idx_t != Type::Error {
+                if idx_t != Type::Int && !idx_t.contains_error() {
                     let mut diag = Diagnostic::error_with_label(
                         e2.span.clone(),
                         "array index must have type `int`",
@@ -1011,8 +1097,8 @@ impl Typechecker {
                 }
 
                 match arr_t {
-                    Type::Error => Type::Error,
                     Type::Array { elem_type } => *elem_type,
+                    t if t.contains_error() => Type::Error,
                     other => {
                         let mut diag = Diagnostic::error_with_label(
                             e1.span.clone(),
@@ -1029,7 +1115,7 @@ impl Typechecker {
             }
             ExpressionKind::Dot(e, field) => {
                 let e_ty = self.typecheck_expression(e);
-                if e_ty == Type::Error {
+                if e_ty.contains_error() {
                     return Type::Error;
                 }
 
@@ -1112,7 +1198,7 @@ impl Typechecker {
     /// and must appear as statements).
     fn typecheck_fun_call(&mut self, name: &str, args: &[Expression], span: &Span) -> Type {
         match self.check_fun_args(name, args, span) {
-            Type::Error => Type::Error,
+            t if t.contains_error() => Type::Error,
             Type::Tuple { elems } if elems.is_empty() => {
                 let mut diag = Diagnostic::error_with_label(
                     span.clone(),
@@ -1166,6 +1252,9 @@ impl Typechecker {
                 (param_types, vec![t.clone()], "record")
             }
             other => {
+                if other.t.contains_error() {
+                    return Type::Error;
+                }
                 let clean = display_name(name);
                 let mut diag = Diagnostic::error_with_label(
                     span.clone(),
@@ -1199,7 +1288,7 @@ impl Typechecker {
 
         let mut had_error = false;
         for ((expected, actual), arg) in param_t.iter().zip(args_t.iter()).zip(args.iter()) {
-            if *actual == Type::Error {
+            if actual.contains_error() {
                 continue;
             }
             if !Self::eq_mod_unknown(expected, actual) {
@@ -1244,8 +1333,8 @@ impl Typechecker {
         let e1_ty = self.typecheck_expression(e1);
         let e2_ty = self.typecheck_expression(e2);
 
-        // If either side already is error, stay silent
-        if e1_ty == Type::Error || e2_ty == Type::Error {
+        // If either side already contains an error, stay silent
+        if e1_ty.contains_error() || e2_ty.contains_error() {
             return Type::Error;
         }
 
@@ -1305,6 +1394,9 @@ impl Typechecker {
         match &expr.kind {
             ExpressionKind::Var(name) => {
                 let entry = self.symtab.get_opt(name)?;
+                if entry.t.contains_error() {
+                    return None;
+                }
                 let decl_span = entry.decl_span.clone()?;
                 let clean = display_name(name);
                 Some((
@@ -1319,6 +1411,7 @@ impl Typechecker {
                     && let Some(rec_entry) = self.symtab.get_opt(rec_name)
                     && let Attr::Record(rec) = &rec_entry.attr
                     && let Some(mem) = rec.find(field)
+                    && !mem.member_t.contains_error()
                 {
                     let decl_span = mem.decl_span.clone()?;
                     return Some((
@@ -1403,6 +1496,8 @@ mod tests {
         let diags = run_typecheck(
             "record BrokenRec {
                 ok_field: int
+                bad_arr: +[]
+                bad_scalar: +;
                 : int
             }
             f(a: int, a: int): int {
@@ -1415,7 +1510,18 @@ mod tests {
                 x: int = 99
                 x: int, w: int = 1, 2
                 missing_proc(undefined_arg)
+                b_arr: +[] = 5
+                c_tup: + = pair()
+                undefined_lhs = pair()
+                rec_val: BrokenRec = BrokenRec(1, 2, 3)
+                rec_s: int = rec_val.bad_scalar
+                rec_a: int = rec_val.bad_arr
+                if b_arr {}
                 return missing_fn(1)
+            }
+            broken_ret(): + {}
+            pair(): int, int {
+                return 1, 2
             }",
         );
         assert!(
@@ -1470,5 +1576,76 @@ mod tests {
         // 4. `return true` -> secondary span points to function `add`
         assert_eq!(diags[3].secondary.len(), 1);
         assert_eq!(&src[diags[3].secondary[0].span.clone()], "add");
+    }
+
+    #[test]
+    fn bare_function_procedure_and_record_names_emit_diagnostics_without_panicking() {
+        let diags = run_typecheck(
+            "record Point {
+                x: int
+            }
+            record Empty {}
+            foo(): int {
+                return 1
+            }
+            add(a: int, b: int): int {
+                return a + b
+            }
+            do_work() {}
+            pair(): int, int {
+                return 1, 2
+            }
+
+            caller(): int {
+                x: int = foo
+                x = add
+                p: Point = Point
+                e: Empty = Empty
+                v: int = Point.x
+                cmp: bool = foo == foo
+                u: int = do_work
+                foo = 5
+                Point = p
+                length = 1
+                foo = pair()
+                return length
+            }",
+        );
+        // `foo == foo` reports two errors (one per bare `foo`), and none cascade or panic:
+        // 1. `foo` in `x: int = foo`
+        // 2. `add` in `x = add`
+        // 3. `Point` in `p: Point = Point`
+        // 4. `Empty` in `e: Empty = Empty`
+        // 5. `Point` in `Point.x`
+        // 6 & 7. `foo` and `foo` in `foo == foo`
+        // 8. `do_work` in `u: int = do_work`
+        // 9. `foo = 5` (cannot assign to function)
+        // 10. `Point = p` (cannot assign to record)
+        // 11. `length = 1` (cannot assign to function)
+        // 12. `foo = pair()` (cannot assign to function, no cascaded count mismatch)
+        // 13. `return length`
+        assert_eq!(diags.len(), 13, "got diagnostics: {diags:?}");
+
+        assert_eq!(diags[0].suggestions, vec!["call it with `foo()`"]);
+        assert_eq!(diags[1].suggestions, vec!["call it with `add(...)`"]);
+        assert_eq!(
+            diags[2].suggestions,
+            vec!["construct a value with `Point(...)`"]
+        );
+        assert_eq!(
+            diags[3].suggestions,
+            vec!["construct a value with `Empty()`"]
+        );
+        assert_eq!(
+            diags[7].suggestions,
+            vec!["call it as a statement with `do_work()`"]
+        );
+        assert_eq!(diags[8].message, "cannot assign to function `foo`");
+        assert!(diags[8].suggestions.is_empty());
+        assert_eq!(diags[9].message, "cannot assign to record `Point`");
+        assert_eq!(diags[10].message, "cannot assign to function `length`");
+        assert!(diags[10].secondary.is_empty());
+        assert_eq!(diags[11].message, "cannot assign to function `foo`");
+        assert_eq!(diags[12].suggestions, vec!["call it with `length(...)`"]);
     }
 }
