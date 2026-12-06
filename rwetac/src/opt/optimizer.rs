@@ -8,8 +8,8 @@ use std::collections::HashSet;
 
 use tracing::{debug, info, warn};
 
-use crate::opt::copies::AvailableCopiesAnalysis;
 use crate::opt::cfg::{self, Cfg};
+use crate::opt::copies::AvailableCopiesAnalysis;
 use crate::opt::dominators::{self};
 use crate::opt::liveness::LivenessAnalysis;
 use crate::opt::memory::{AvailableLoadAnalysis, PointerAnalysis};
@@ -288,8 +288,7 @@ fn optimize_function(
                 clean_body = eliminate_dead_br(&clean_body, target_blocks);
             }
 
-            let mut cfg =
-                cfg::Cfg::new(name.clone(), &params, &clean_body, locals.clone(), globals);
+            let mut cfg = cfg::Cfg::new(name.clone(), &params, &clean_body, locals, globals);
 
             if let Err(errors) = cfg.validate() {
                 for e in &errors {
@@ -331,7 +330,7 @@ fn optimize_function(
                 body: fn_body,
                 params,
                 f_type,
-                locals,
+                locals: cfg.locals,
             }
         }
         TopLevel::Data { .. } => unreachable!("Should be partitioned"),

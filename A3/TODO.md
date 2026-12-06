@@ -4,12 +4,12 @@
 - [] Register cse name in `setting.rs` and `opt/facts.rs`
 - [] Do point 2 and 3 of `A3.md`
 
-# Jacopo
+# Nicola
 - [] Generate 2 meaningfull program
-- [] Add locals support to the cfg in `cfg.rs` and `opt/optimizer.rs`
+- [x] Add locals support to the cfg in `cfg.rs` and `opt/optimizer.rs`
 - [] Implement Aviable Expression analysis
 
-# Nicola
+# Jacopo
 - [] Generate 1 meaningfull program
 - [] Implement CSE given the analysis
 

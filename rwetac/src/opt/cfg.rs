@@ -176,6 +176,8 @@ pub struct Cfg {
     pub globals: HashMap<String, WType>,
     /// Parameter names of the function.
     pub params: Vec<String>,
+    /// Local variables of the function (name → type).
+    pub locals: Vec<(String, WType)>,
 }
 
 /// Builds the CFG by recursively walking WTAC instructions.
@@ -194,7 +196,7 @@ pub struct CfgBuilder {
 
 impl Cfg {
     #[instrument(
-        skip(params, body, globals, _locals),
+        skip(params, body, globals, locals),
         level = "Debug",
         name = "CFG Create"
     )]
@@ -202,7 +204,7 @@ impl Cfg {
         fn_name: String,
         params: &[String],
         body: &[W::Instruction],
-        _locals: Vec<(String, WType)>,
+        locals: Vec<(String, WType)>,
         globals: &[W::TopLevel],
     ) -> Self {
         let mut builder = CfgBuilder {
@@ -234,6 +236,7 @@ impl Cfg {
             exit_id,
             globals: globals_map,
             params: params.to_vec(),
+            locals,
         }
     }
 
@@ -397,6 +400,7 @@ impl Cfg {
             exit_id: exit,
             globals: self.globals.clone(), // ehh not super nice
             params: self.params.clone(),
+            locals: self.locals.clone(),
         }
     }
 
