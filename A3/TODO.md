@@ -7,7 +7,7 @@
 # Nicola
 - [] Generate 2 meaningfull program
 - [x] Add locals support to the cfg in `cfg.rs` and `opt/optimizer.rs`
-- [] Implement Aviable Expression analysis
+- [x] Implement Aviable Expression analysis
 
 # Jacopo
 - [] Generate 1 meaningfull program

@@ -8,7 +8,7 @@
 //! determine operand sizes without access to the symbol table.
 
 /// WASM-level types used in the IR.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum WType {
     /// 32-bit integer. Used for booleans, pointers, and array references.
     I32,
@@ -21,7 +21,7 @@ pub enum WType {
 }
 
 /// Unary operators in the IR.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum UnaryOp {
     Neg,
     Not,
@@ -30,7 +30,7 @@ pub enum UnaryOp {
     Wrap,
 }
 /// Binary operators in the IR.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum BinaryOp {
     Add,
     Sub,
@@ -76,7 +76,7 @@ pub enum BinaryOp {
 /// Mem is represented with \[\] in the textual representation.
 /// \[a\] = 3 would be a store into memory!
 /// x = \[a\] would load from a and then copies into x
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Value {
     /// A named variable (local or global).
     Var(String),
