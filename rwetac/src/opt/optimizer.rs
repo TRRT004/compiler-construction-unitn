@@ -8,6 +8,7 @@ use std::collections::HashSet;
 
 use tracing::{debug, info, warn};
 
+use crate::opt::avail_expr::AvailableExpressionsAnalysis;
 use crate::opt::cfg::{self, Cfg};
 use crate::opt::copies::AvailableCopiesAnalysis;
 use crate::opt::dominators::{self};
@@ -15,7 +16,7 @@ use crate::opt::liveness::LivenessAnalysis;
 use crate::opt::memory::{AvailableLoadAnalysis, PointerAnalysis};
 use crate::opt::reaching::ReachingAnalysis;
 use crate::opt::solver::Solver;
-use crate::opt::{copies, facts, liveness, memory, reaching, reconstruct_cfg};
+use crate::opt::{avail_expr, copies, facts, liveness, memory, reaching, reconstruct_cfg};
 use crate::setting::{FactsRequest, Pass, Pipeline, PipelineItem};
 use crate::wtac::wtac_ast::{self as W, Program, TopLevel};
 
@@ -195,6 +196,13 @@ fn run_pass(cfg: &mut Cfg, pass: Pass) -> bool {
             solver.solve();
             let res = solver.into_results();
             memory::store_to_load_forwarding(cfg, &res)
+        }
+        Pass::Cse => {
+            let avail_ana = AvailableExpressionsAnalysis::new(cfg);
+            let mut solver = Solver::new(cfg, avail_ana);
+            solver.solve();
+            let res = solver.into_results();
+            avail_expr::cse(cfg, &res)
         }
     }
 }

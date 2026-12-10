@@ -40,18 +40,21 @@ pub enum Pass {
     Ptr,
     /// Store-to-load forwarding.
     Stl,
+    /// Common subexpression elimination.
+    Cse,
 }
 
 impl Pass {
     /// Every pass this compiler implements, in the order the default pipeline
     /// runs them.
-    pub const ALL: [Pass; 6] = [
+    pub const ALL: [Pass; 7] = [
         Pass::Cp,
         Pass::Copy,
         Pass::Cf,
         Pass::Dce,
         Pass::Ptr,
         Pass::Stl,
+        Pass::Cse,
     ];
 
     pub fn name(self) -> &'static str {
@@ -62,6 +65,7 @@ impl Pass {
             Pass::Dce => "dce",
             Pass::Ptr => "ptr",
             Pass::Stl => "stl",
+            Pass::Cse => "cse",
         }
     }
 
@@ -73,6 +77,7 @@ impl Pass {
             Pass::Dce => "dead code elimination",
             Pass::Ptr => "pointer propagation",
             Pass::Stl => "store-to-load forwarding",
+            Pass::Cse => "common subexpression elimination",
         }
     }
 
