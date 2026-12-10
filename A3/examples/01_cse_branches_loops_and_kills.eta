@@ -1,4 +1,4 @@
-// Meaningful test program for Available Expressions Analysis & CSE.
+// Test program for Available Expressions Analysis & CSE.
 //
 // Showcases:
 // 1. Commutative canonicalization (`a + b` vs `b + a`) and overwritten destination (`x = 99`).
