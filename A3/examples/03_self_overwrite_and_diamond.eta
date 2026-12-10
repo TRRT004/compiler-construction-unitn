@@ -1,0 +1,38 @@
+// Test program 3 for Available Expressions Analysis & CSE:
+// Self-overwriting expressions (`x = x + 1`) and diamond join availability.
+//
+// 1. `x = x + 1` defines `x`, so `x + 1` is immediately killed and NOT available
+//    for `y = x + 1`. Then `z = 1 + x` IS redundant with `y` (commutative match).
+//    Next, `z = 1 + x + y` reuses `1 + x`, while `x = 1 + y` is NOT eliminated
+//    because `+` is left-associative (`(1 + x) + y` does not compute `1 + y`).
+// 2. In the `if / else`, `p` is assigned different values in each branch before
+//    `p * 2` is computed. After the join, `p * 2` is available along all paths,
+//    so `after = p * 2` is eliminated using a shared `cse.k` temporary.
+//
+// Expected return value (with flag = true): 8 + 7 + 14 + 8 + 8 = 45.
+
+compute(flag : bool) : int {
+    x : int = 5
+    x = x + 1
+    y : int = x + 1
+    z : int = 1 + x
+    z = 1 + x + y
+    x = 1 + y
+
+    p : int = 0
+    branch : int = 0
+    if (flag) {
+        p = 4
+        branch = p * 2
+    } else {
+        p = 9
+        branch = p * 2
+    }
+    after : int = p * 2
+
+    return x + y + z + branch + after
+}
+
+main() : int {
+    return compute(true)
+}

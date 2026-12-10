@@ -1,0 +1,26 @@
+// Test program 2 for Available Expressions Analysis & CSE:
+// Global variable invalidation across a function call.
+//
+// `a` is a global variable modified inside `f()`.
+// - Before `f()`: `x = a + 3` makes `a + 3` available, so `z = 3 + a` is eliminated.
+// - At `f()`: `Instruction::FCall` kills every expression referencing global `a`.
+// - After `f()`: `y = a + 3` must be recomputed (`20 + 3 = 23`), not reused from `x`.
+//   Then `w = a + 3` IS redundant with `y` and is eliminated.
+//
+// Expected return value: 13 + 13 + 23 + 23 = 72.
+// (An unsound CSE that fails to kill globals across calls would return 52.)
+
+a : int = 10
+
+f() {
+    a = a * 2
+}
+
+main() : int {
+    x : int = a + 3
+    z : int = 3 + a
+    f()
+    y : int = a + 3
+    w : int = a + 3
+    return x + z + y + w
+}

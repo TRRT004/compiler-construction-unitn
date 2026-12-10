@@ -1,8 +1,8 @@
 # Roberto
-- [] Generate 2 meaningfull programs
-- [] Write the report
-- [] Register cse name in `setting.rs` and `opt/facts.rs`
-- [] Do point 2 and 3 of `A3.md`
+- [x] Generate 2 meaningfull programs
+- [x] Write the report
+- [x] Register cse name in `setting.rs` and `opt/facts.rs`
+- [x] Do point 2 and 3 of `A3.md`
 
 # Nicola
 - [] Generate 2 meaningfull program
