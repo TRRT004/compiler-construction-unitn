@@ -1,0 +1,58 @@
+// Meaningful test program for Available Expressions Analysis & CSE.
+//
+// Showcases:
+// 1. Commutative canonicalization (`a + b` vs `b + a`) and overwritten destination (`x = 99`).
+// 2. Cross-block availability across an `if / else` merge.
+// 3. Loop-invariant subexpression (`c * 2`) vs. loop-killed expression (`i + c`).
+// 4. Global variable invalidation across a function call (`touch_global()`).
+
+g : int = 7
+
+touch_global() {
+    g = g + 1
+}
+
+cse_branch_and_loop(a : int, b : int, c : int, cond : bool) : int {
+    // 1. Computed before the branch; `x` is overwritten, so only `cse.k` preserves `a + b`.
+    x : int = a + b
+    x = 99
+
+    acc : int = 0
+    if (cond) {
+        // `b + a` is available (commutative match with `a + b`).
+        acc = b + a
+    } else {
+        // `a + b` is also available in the `else` branch.
+        acc = (a + b) + c
+    }
+
+    // `a + b` is available on both incoming paths after the `if / else` merge.
+    after_merge : int = (a + b) + (c * 2)
+
+    // Loop: `c * 2` is loop-invariant (computed above, never killed in the loop).
+    // `i + c` is computed twice per iteration, then killed by `i = i + 1`.
+    i : int = 0
+    while (i < 3) {
+        step1 : int = (i + c) + (c * 2)
+        step2 : int = (c + i) + 1
+        acc = acc + step1 + step2
+        i = i + 1
+    }
+
+    // 2. Reassigning `a` kills `a + b`; the next pair gets a fresh temporary.
+    a = a + 10
+    p : int = a + b
+    q : int = b + a
+
+    // 3. `g + c` is available before the call, killed by `touch_global()`, then recomputed.
+    before_call : int = g + c
+    redundant_before : int = c + g
+    touch_global()
+    after_call : int = g + c
+
+    return acc + after_merge + p + q + before_call + redundant_before + after_call + x
+}
+
+main() : int {
+    return cse_branch_and_loop(3, 4, 5, true)
+}

@@ -11,6 +11,6 @@
 
 # Jacopo
 - [] Generate 1 meaningfull program
-- [] Implement CSE given the analysis
+- [x] Implement CSE given the analysis
 
 # To assing
