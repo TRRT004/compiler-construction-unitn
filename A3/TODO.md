@@ -10,7 +10,7 @@
 - [x] Implement Aviable Expression analysis
 
 # Jacopo
-- [] Generate 1 meaningfull program
+- [x] Generate 1 meaningfull program
 - [x] Implement CSE given the analysis
 
 # To assing
