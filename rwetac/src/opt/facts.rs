@@ -140,10 +140,12 @@ pub fn collect<A: Analysis>(
     }
 }
 
-/// Names the compiler makes up: temporaries and the stack pointer. An item
-/// starts with the variable's name (`tmp.4`, `tmp.4@3001`).
+/// Names the compiler makes up: temporaries and the stack pointer. Checks every
+/// whitespace-separated token so compound items (`p.1 + tmp.4`, `! tmp.2`,
+/// `(i32) tmp.5`) are filtered alongside bare items (`tmp.4`, `tmp.4@3001`).
 fn is_temporary(item: &str) -> bool {
-    item.starts_with("tmp.") || item.starts_with("__stack_pointer")
+    item.split_whitespace()
+        .any(|tok| tok.starts_with("tmp.") || tok.starts_with("__stack_pointer"))
 }
 
 /// Writes `dump` next to the other debug files, as
