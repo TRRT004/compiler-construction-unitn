@@ -5,7 +5,7 @@
 - [x] Do point 2 and 3 of `A3.md`
 
 # Nicola
-- [] Generate 2 meaningfull program
+- [x] Generate 2 meaningfull program
 - [x] Add locals support to the cfg in `cfg.rs` and `opt/optimizer.rs`
 - [x] Implement Aviable Expression analysis
 

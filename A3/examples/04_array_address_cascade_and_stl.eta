@@ -1,0 +1,22 @@
+// Test program 4 for Available Expressions Analysis & CSE:
+// Array subscript cascading CSE and store-to-load forwarding.
+//
+// Indexing `arr[i + k]` lowers to `i + k`, `* 8`, `(i32)` wrap, and `arr + offset`.
+// 1. Across fixpoint iterations, CSE and Copy Propagation eliminate both `(3 * scale) - i`
+//    and the repeated subscript address chain (`arr[k + i]` and `arr[i + k]`).
+// 2. Sharing a single `cse.k` base pointer lets Store-to-Load Forwarding (`stl`) forward
+//    the stored value of `arr[i + k]` directly, eliminating both subsequent loads.
+//
+// Expected return value: (20 + 40) + 20 = 80.
+
+step_stencil(arr : int[], i : int, k : int, scale : int) : int {
+    arr[i + k] = (scale * 3) - i
+    first : int = arr[k + i]
+    second : int = arr[i + k] + ((3 * scale) - i)
+    return first + second
+}
+
+main() : int {
+    a : int[] = {10, 20, 30, 40, 50}
+    return step_stencil(a, 1, 2, 7) + a[3]
+}

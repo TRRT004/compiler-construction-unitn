@@ -1,0 +1,43 @@
+// Test program 5 for Available Expressions Analysis & CSE:
+// Partial availability at branch joins, unary expressions, and boolean CSE.
+//
+// 1. `a * b` is computed only in `then` (`a + b` in `else`), so must-analysis
+//    intersection drops both at the join and `must_recompute = a * b` is recomputed.
+// 2. `a - b` is non-commutative (`b - a` is distinct); both `a - b` and `-a` are
+//    eliminated in `else`, but killed by `a = a + 1` in `then` and recomputed after.
+// 3. `(a == b) & (!c1)` and `(!c1) & (b == a)` share `i32` `cse.k` temporaries.
+//
+// Expected return value: 62 + 142 = 204.
+
+eval_logic(a : int, b : int, c1 : bool, c2 : bool) : int {
+    acc : int = 0
+    if (c1) {
+        acc = a * b
+    } else {
+        acc = a + b
+    }
+    must_recompute : int = a * b
+
+    diff1 : int = a - b
+    rev_diff : int = b - a
+    neg1 : int = -a
+    if (c2) {
+        a = a + 1
+    } else {
+        acc = acc + (a - b) + (-a)
+    }
+    diff_after : int = a - b
+    neg_after : int = -a
+
+    same1 : bool = (a == b) & (!c1)
+    same2 : bool = (!c1) & (b == a)
+    if (same1 | same2) {
+        acc = acc + 100
+    }
+
+    return acc + must_recompute + diff1 + rev_diff + neg1 + diff_after - neg_after
+}
+
+main() : int {
+    return eval_logic(10, 4, false, true) + eval_logic(6, 6, false, false)
+}
